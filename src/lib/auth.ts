@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import { db } from './supabase'
 
-export type Role = 'admin' | 'secretaria' | 'profesor' | 'alumno'
+export type Role = 'admin' | 'secretaria' | 'profesor' | 'alumno' | 'familia'
 export type Profile = { id: string; full_name: string; email: string; role: Role; locale: 'es' | 'eu' }
 
 /** Usuario actual con su perfil, o null. Una sola consulta por petición. */
@@ -26,5 +26,5 @@ export async function requireRole(...roles: Role[]): Promise<Profile> {
 export const isStaff = (r: Role) => r === 'admin' || r === 'secretaria'
 
 export function homeFor(role: Role) {
-  return role === 'alumno' ? '/hoy' : role === 'profesor' ? '/profesor' : '/admin'
+  return role === 'alumno' ? '/hoy' : role === 'profesor' ? '/profesor' : role === 'familia' ? '/familia' : '/admin'
 }

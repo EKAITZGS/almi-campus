@@ -34,7 +34,11 @@ export async function Shell({ me, children }: { me: Profile; children: ReactNode
           ? [['/admin', L.inicio], ['/admin/invitaciones', L.usuarios], ['/admin/estructura', L.estructura],
              ['/admin/horarios', L.horarios], ['/admin/calendario', L.calCentro], ['/admin/convalidaciones', L.convalidaciones],
              ['/admin/auditoria', L.auditoria]]
-          : []
+          : me.role === 'familia'
+            ? [['/familia', L.familia], ['/calendario', L.calendario]]
+            : []
+  const { count } = await (await db()).from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+  links.push(['/avisos', count ? `${L.avisos} (${count})` : L.avisos])
   return (
     <div className="shell">
       <nav className="nav" aria-label="Menú principal">

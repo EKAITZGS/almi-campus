@@ -33,7 +33,7 @@ async function activate(formData: FormData) {
   redirect('/')
 }
 
-const ROLE: Record<string, string> = { admin: 'Administración', secretaria: 'Secretaría', profesor: 'Profesorado', alumno: 'Alumnado' }
+const ROLE: Record<string, string> = { admin: 'Administración', secretaria: 'Secretaría', profesor: 'Profesorado', alumno: 'Alumnado', familia: 'Familia' }
 const STATE: Record<string, string> = {
   usada: 'Esta invitación ya se usó. Si es tuya, inicia sesión.',
   caducada: 'Esta invitación ha caducado. Pide una nueva en secretaría.',

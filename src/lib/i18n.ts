@@ -4,13 +4,13 @@ const es = {
   hoy: 'Hoy', horario: 'Horario', calendario: 'Calendario', asignaturas: 'Asignaturas', salir: 'Salir',
   inicio: 'Inicio', grupos: 'Mis grupos', nuevoEvento: 'Nuevo evento', usuarios: 'Usuarios e invitaciones',
   estructura: 'Ciclos, grupos y asignaturas', horarios: 'Horarios', calCentro: 'Calendario del centro',
-  convalidaciones: 'Convalidaciones', auditoria: 'Auditoría', idioma: 'Euskaraz',
+  convalidaciones: 'Convalidaciones', auditoria: 'Auditoría', idioma: 'Euskaraz', avisos: 'Avisos', familia: 'Seguimiento',
 }
 const eu: typeof es = {
   hoy: 'Gaur', horario: 'Ordutegia', calendario: 'Egutegia', asignaturas: 'Irakasgaiak', salir: 'Irten',
   inicio: 'Hasiera', grupos: 'Nire taldeak', nuevoEvento: 'Gertaera berria', usuarios: 'Erabiltzaileak eta gonbidapenak',
   estructura: 'Zikloak, taldeak eta irakasgaiak', horarios: 'Ordutegiak', calCentro: 'Ikastetxeko egutegia',
-  convalidaciones: 'Baliozkotzeak', auditoria: 'Auditoria', idioma: 'En castellano',
+  convalidaciones: 'Baliozkotzeak', auditoria: 'Auditoria', idioma: 'En castellano', avisos: 'Oharrak', familia: 'Jarraipena',
 }
 export type Locale = 'es' | 'eu'
 export const t = (locale: Locale) => (locale === 'eu' ? eu : es)

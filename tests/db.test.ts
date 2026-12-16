@@ -269,3 +269,76 @@ describe('perfiles', () => {
     expect(rows.filter((r) => r.role === 'alumno')).toHaveLength(1)
   })
 })
+
+describe('familias, notas, justificaciones y avisos', () => {
+  const FAM = '00000000-0000-0000-0000-0000000000f1' // familia de Nerea
+  let faltaNerea: string, faltaUnai: string
+  beforeAll(async () => {
+    await db.exec(`insert into auth.users (id) values ('${FAM}');
+      insert into profiles (id, full_name, email, role) values ('${FAM}', 'Familia Ruiz', 'ruiz@ejemplo.com', 'familia');
+      insert into guardians values ('${FAM}', '${U.nerea}')`)
+    const ins = `insert into attendance (group_subject_id, class_date, starts_at, student_id, status, recorded_by)
+      values ($1, '2026-12-10', '08:00', $2, 'A', $3) returning id`
+    faltaNerea = (await as<{ id: string }>(U.jon, ins, [GS.bdA, U.nerea, U.jon]))[0].id
+    faltaUnai = (await as<{ id: string }>(U.iker, ins, [GS.proB, U.unai, U.iker]))[0].id
+  })
+
+  it('la familia ve solo a su hijo/a', async () => {
+    const att = await as<{ student_id: string }>(FAM, 'select student_id from attendance')
+    expect(new Set(att.map((r) => r.student_id))).toEqual(new Set([U.nerea]))
+    const names = await as<{ full_name: string }>(FAM, `select full_name from profiles where role = 'alumno'`)
+    expect(names.map((r) => r.full_name)).toEqual(['Nerea Ruiz'])
+  })
+  it('la nota de evaluación no se ve hasta publicarla', async () => {
+    await as(U.jon, `insert into term_grades (group_subject_id, student_id, term, grade, updated_by) values ($1, $2, '1', 7.5, $3)`,
+      [GS.bdA, U.nerea, U.jon])
+    expect(await as(U.nerea, 'select 1 from term_grades')).toHaveLength(0)
+    expect(await as(FAM, 'select 1 from term_grades')).toHaveLength(0)
+    await as(U.jon, `update term_grades set published = true, updated_by = $1 where student_id = $2`, [U.jon, U.nerea])
+    expect(await as(U.nerea, 'select grade from term_grades')).toEqual([{ grade: '7.50' }])
+    expect(await as(FAM, 'select 1 from term_grades')).toHaveLength(1)
+    expect(await as<{ title: string }>(U.nerea, 'select title from notifications')).toContainEqual({ title: 'Nota publicada' })
+  })
+  it('un profesor no pone notas en asignaturas ajenas ni a convalidados', async () => {
+    const q = `insert into term_grades (group_subject_id, student_id, term, grade, updated_by) values ($1, $2, '1', 5, $3)`
+    await expect(as(U.iker, q, [GS.bdA, U.ane, U.iker])).rejects.toThrow(/row-level security/)
+    await expect(as(U.iker, q, [GS.proA, U.mikel, U.iker])).rejects.toThrow(/row-level security/)
+  })
+  it('solo se pide justificar una falta propia (o del hijo/a)', async () => {
+    const q = `insert into absence_justifications (attendance_id, student_id, reason) values ($1, $2, 'Médico')`
+    await expect(as(U.nerea, q, [faltaUnai, U.unai])).rejects.toThrow(/row-level security/)
+    await expect(as(U.nerea, q, [faltaUnai, U.nerea])).rejects.toThrow(/row-level security/)
+    await as(FAM, q, [faltaNerea, U.nerea])
+  })
+  it('el alumno no se acepta la justificación; el profesor sí y la falta queda justificada', async () => {
+    await as(U.nerea, `update absence_justifications set status = 'aceptada', reviewed_by = $1`, [U.nerea])
+    expect(await as(U.nerea, `select status from absence_justifications`)).toEqual([{ status: 'pendiente' }])
+    await expect(as(U.iker, `update absence_justifications set status = 'aceptada', reviewed_by = $1 returning 1`, [U.iker]))
+      .resolves.toHaveLength(0)
+    await as(U.jon, `update absence_justifications set status = 'aceptada', reviewed_by = $1`, [U.jon])
+    expect(await as(U.nerea, 'select status from attendance where id = $1', [faltaNerea])).toEqual([{ status: 'J' }])
+    expect(await as<{ title: string }>(FAM, 'select title from notifications')).toContainEqual({ title: 'Justificación aceptada' })
+  })
+  it('el aviso de una recuperación llega solo a sus destinatarios', async () => {
+    const [ev] = await as<{ id: string }>(U.jon, `insert into academic_events (group_subject_id, kind, title, starts_at, created_by)
+      values ($1, 'recuperacion', 'Recu BD', now() + interval '7 days', $2) returning id`, [GS.bdA, U.jon])
+    await as(U.jon, 'insert into academic_event_targets values ($1, $2)', [ev.id, U.ane])
+    await expect(as(U.iker, 'select notify_event($1)', [ev.id])).rejects.toThrow(/sin_permiso/)
+    expect(await as(U.jon, 'select notify_event($1) n', [ev.id])).toEqual([{ n: 1 }])
+    expect(await as(U.ane, `select 1 from notifications where title = 'Nuevo: Recu BD'`)).toHaveLength(1)
+    expect(await as(U.nerea, `select 1 from notifications where title = 'Nuevo: Recu BD'`)).toHaveLength(0)
+  })
+  it('nadie se crea avisos ni lee los ajenos', async () => {
+    await expect(as(U.ane, `insert into notifications (user_id, title) values ($1, 'x')`, [U.ane])).rejects.toThrow(/row-level security/)
+    expect(await as(U.unai, 'select 1 from notifications')).toHaveLength(0)
+  })
+  it('la invitación de familia la vincula al alumno', async () => {
+    const NEW = '00000000-0000-0000-0000-0000000000f2'
+    await as(U.admin, `insert into invitations (email, full_name, role, student_id, token_hash, expires_at, created_by)
+      values ('padre@ejemplo.com', 'Padre Ibarra', 'familia', $1, encode(digest('fam-token', 'sha256'), 'hex'), now() + interval '1 day', $2)`,
+      [U.unai, U.admin])
+    await db.exec(`insert into auth.users (id) values ('${NEW}')`)
+    await asService('select accept_invitation($1, $2)', ['fam-token', NEW])
+    expect(await as(NEW, 'select student_id from guardians')).toEqual([{ student_id: U.unai }])
+  })
+})

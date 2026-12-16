@@ -67,6 +67,32 @@ async function addTask(formData: FormData) {
   redirect(`/profesor/clase/${gs}?${error ? `e=${encodeURIComponent(dbError(error.message))}` : 'ok=Tarea creada.'}`)
 }
 
+const TERMS = [['1', '1ª evaluación'], ['2', '2ª evaluación'], ['3', '3ª evaluación'], ['final', 'Final']] as const
+
+async function saveGrades(formData: FormData) {
+  'use server'
+  const me = await requireRole('profesor')
+  const gs = String(formData.get('gs'))
+  const term = String(formData.get('term'))
+  const published = formData.get('published') === 'on'
+  const rows = [...formData.entries()].filter(([k, v]) => k.startsWith('g_') && String(v).trim() !== '').map(([k, v]) => ({
+    group_subject_id: gs, student_id: k.slice(2), term, grade: Number(String(v).replace(',', '.')),
+    comment: String(formData.get(`c_${k.slice(2)}`) ?? '').trim() || null, published, updated_by: me.id, updated_at: new Date().toISOString(),
+  }))
+  if (rows.some((r) => !(r.grade >= 0 && r.grade <= 10))) redirect(`/profesor/clase/${gs}?n=${term}&e=Las notas van de 0 a 10.#notas`)
+  const { error } = await (await db()).from('term_grades').upsert(rows, { onConflict: 'group_subject_id,student_id,term' })
+  redirect(`/profesor/clase/${gs}?n=${term}&${error ? `e=${encodeURIComponent(dbError(error.message))}` : `ok=${published ? 'Notas publicadas.' : 'Notas guardadas sin publicar.'}`}#notas`)
+}
+
+async function reviewJustification(formData: FormData) {
+  'use server'
+  const me = await requireRole('profesor')
+  const gs = String(formData.get('gs'))
+  const status = formData.get('status') === 'aceptada' ? 'aceptada' : 'rechazada'
+  const { error } = await (await db()).from('absence_justifications').update({ status, reviewed_by: me.id }).eq('id', String(formData.get('id')))
+  redirect(`/profesor/clase/${gs}?${error ? `e=${encodeURIComponent(dbError(error.message))}` : `ok=Justificación ${status}.`}#justificaciones`)
+}
+
 export default async function Clase({ params, searchParams }: PageProps<'/profesor/clase/[gs]'>) {
   const me = await requireRole('profesor')
   const { gs } = await params
@@ -82,6 +108,13 @@ export default async function Clase({ params, searchParams }: PageProps<'/profes
     supabase.from('materials').select('id, unit, title, storage_path, url, created_at').eq('group_subject_id', gs).order('unit').order('created_at'),
     supabase.from('tasks').select('id, title, due_at').eq('group_subject_id', gs).order('due_at', { ascending: false }),
   ])
+  const term = typeof sp.n === 'string' && TERMS.some(([v]) => v === sp.n) ? sp.n : '1'
+  const [{ data: grades }, { data: pending }] = await Promise.all([
+    supabase.from('term_grades').select('student_id, grade, comment, published').eq('group_subject_id', gs).eq('term', term),
+    supabase.from('absence_justifications').select('id, reason, student_id, att:attendance!inner(class_date, starts_at, status, group_subject_id)')
+      .eq('status', 'pendiente').eq('att.group_subject_id', gs),
+  ])
+  const grade = new Map((grades ?? []).map((g) => [g.student_id, g]))
   const mark = new Map((marks ?? []).map((m) => [m.student_id, m.status]))
   const students = (roster ?? []) as { student_id: string; full_name: string }[]
   return (
@@ -119,6 +152,55 @@ export default async function Clase({ params, searchParams }: PageProps<'/profes
             <p className="muted small">Solo aparecen quienes cursan la asignatura: el alumnado con ella convalidada no sale.</p>
           </form>
         ) : <p className="muted">No hay alumnado matriculado que curse esta asignatura.</p>}
+      </section>
+
+      <section className="card" id="justificaciones">
+        <h2>Justificaciones pendientes</h2>
+        {pending?.length ? (
+          <ul className="list">{pending.map((j) => {
+            // shortcut: el tipo del join no se genera (sin tipos de Supabase); si se generan, quitar el cast.
+            const a = j.att as unknown as { class_date: string; starts_at: string }
+            return (
+              <li key={j.id} style={{ flexWrap: 'wrap' }}>
+                <span style={{ flex: 1 }}><strong>{students.find((s) => s.student_id === j.student_id)?.full_name ?? 'Alumno'}</strong> · {fDate(a.class_date)} {a.starts_at.slice(0, 5)} · {j.reason}</span>
+                <form action={reviewJustification} className="row">
+                  <input type="hidden" name="id" value={j.id} /><input type="hidden" name="gs" value={gs} />
+                  <button className="btn" name="status" value="aceptada" type="submit">Aceptar</button>
+                  <button className="btn danger" name="status" value="rechazada" type="submit">Rechazar</button>
+                </form>
+              </li>
+            )
+          })}</ul>
+        ) : <p className="muted">Ninguna.</p>}
+      </section>
+
+      <section className="card" id="notas">
+        <h2>Notas por evaluación</h2>
+        <form className="row" method="get">
+          <label className="field">Evaluación
+            <select name="n" defaultValue={term}>{TERMS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          </label>
+          <button className="btn secondary" type="submit">Cambiar</button>
+        </form>
+        {students.length ? (
+          <form action={saveGrades} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <input type="hidden" name="gs" value={gs} /><input type="hidden" name="term" value={term} />
+            <ul className="list">{students.map((s) => (
+              <li key={s.student_id} style={{ flexWrap: 'wrap' }}>
+                <span style={{ flex: 1, minWidth: 160 }}>{s.full_name}</span>
+                <label className="field" style={{ width: 90 }}><span className="sr">Nota de {s.full_name}</span>
+                  <input name={`g_${s.student_id}`} inputMode="decimal" pattern="(10([.,]0+)?|[0-9]([.,][0-9]{1,2})?)" defaultValue={grade.get(s.student_id)?.grade ?? ''} placeholder="0–10" /></label>
+                <label className="field" style={{ flex: 2, minWidth: 160 }}><span className="sr">Comentario para {s.full_name}</span>
+                  <input name={`c_${s.student_id}`} defaultValue={grade.get(s.student_id)?.comment ?? ''} placeholder="Comentario (opcional)" /></label>
+              </li>
+            ))}</ul>
+            <label className="row" style={{ gap: 8 }}>
+              <input type="checkbox" name="published" defaultChecked={(grades ?? []).some((g) => g.published)} style={{ minHeight: 0 }} />
+              Publicar (el alumnado y sus familias las verán y recibirán un aviso)
+            </label>
+            <div><button className="btn" type="submit">Guardar notas</button></div>
+          </form>
+        ) : <p className="muted">No hay alumnado que curse esta asignatura.</p>}
       </section>
 
       <section className="card">

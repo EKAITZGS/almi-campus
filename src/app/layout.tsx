@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: 'ALMI CAMPUS',
   description: 'Plataforma del Centro de Estudios Almi',
   robots: { index: false, follow: false },
+  icons: { icon: '/icon.svg', apple: '/icon.svg' },
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

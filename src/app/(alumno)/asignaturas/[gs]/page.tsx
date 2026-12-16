@@ -1,13 +1,16 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Flash } from '@/components/Flash'
+import { StudentRecord } from '@/components/StudentRecord'
 import { requireRole } from '@/lib/auth'
 import { myClasses } from '@/lib/classes'
 import { fDate, fDateTime, KIND } from '@/lib/format'
 import { db } from '@/lib/supabase'
 
-export default async function Asignatura({ params }: PageProps<'/asignaturas/[gs]'>) {
+export default async function Asignatura({ params, searchParams }: PageProps<'/asignaturas/[gs]'>) {
   const me = await requireRole('alumno')
   const { gs } = await params
+  const sp = await searchParams
   const cls = (await myClasses()).find((c) => c.id === gs)
   if (!cls) notFound() // convalidada o ajena: RLS no la devuelve
   const supabase = await db()
@@ -17,8 +20,6 @@ export default async function Asignatura({ params }: PageProps<'/asignaturas/[gs
     supabase.from('academic_events').select('id, kind, title, starts_at, room').eq('group_subject_id', gs).gte('starts_at', new Date().toISOString()).order('starts_at'),
     supabase.from('submissions').select('task_id, status, grade').eq('student_id', me.id),
   ])
-  const { data: absences } = await supabase.from('attendance').select('id, class_date, starts_at, status')
-    .eq('group_subject_id', gs).eq('student_id', me.id).neq('status', 'P').order('class_date', { ascending: false })
   const sub = new Map((subs ?? []).map((s) => [s.task_id, s]))
   const links = await Promise.all((materials ?? []).map(async (m) =>
     m.storage_path ? (await supabase.storage.from('apuntes').createSignedUrl(m.storage_path, 3600)).data?.signedUrl ?? null : m.url))
@@ -27,6 +28,7 @@ export default async function Asignatura({ params }: PageProps<'/asignaturas/[gs
     <>
       <Link href="/asignaturas" className="small">← Asignaturas</Link>
       <h1>{cls.subject}</h1>
+      <Flash ok={sp.ok} e={sp.e} />
       <section className="card">
         <h2>Próximos exámenes</h2>
         {events?.length ? (
@@ -53,15 +55,7 @@ export default async function Asignatura({ params }: PageProps<'/asignaturas/[gs
           })}</ul>
         ) : <p className="muted">Sin tareas.</p>}
       </section>
-      <section className="card">
-        <h2>Faltas y retrasos</h2>
-        {absences?.length ? (
-          <ul className="list">{absences.map((a) => (
-            <li key={a.id}><span style={{ flex: 1 }}>{fDate(a.class_date)} · {a.starts_at.slice(0, 5)}</span>
-              <span className={`chip ${a.status === 'A' ? 'err' : a.status === 'J' ? 'ok' : 'warn'}`}>{{ A: 'Falta', R: 'Retraso', J: 'Justificada' }[a.status as 'A']}</span></li>
-          ))}</ul>
-        ) : <p className="muted">Ninguna.</p>}
-      </section>
+      <StudentRecord studentId={me.id} gs={gs} back={`/asignaturas/${gs}`} />
       <section className="card">
         <h2>Apuntes</h2>
         {units.length ? units.map((u) => (

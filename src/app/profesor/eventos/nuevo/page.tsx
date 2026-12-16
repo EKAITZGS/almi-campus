@@ -34,7 +34,8 @@ async function createEvent(formData: FormData) {
       back(dbError(tErr.message))
     }
   }
-  redirect('/profesor?ok=Evento creado.')
+  await supabase.rpc('notify_event', { e: ev!.id }) // si el aviso falla, el evento ya está creado y visible
+  redirect('/profesor?ok=Evento creado y avisado.')
 }
 
 export default async function NuevoEvento({ searchParams }: PageProps<'/profesor/eventos/nuevo'>) {
