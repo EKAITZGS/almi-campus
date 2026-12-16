@@ -5,10 +5,14 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { sha256 } from '../src/lib/tokens'
 
 // Imitación mínima de lo que Supabase ya trae: roles, auth y storage.
 const SUPABASE_STUB = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+-- Como en Supabase: pgcrypto vive en el esquema extensions, no en public.
+create schema extensions;
+create extension pgcrypto with schema extensions;
 create schema auth;
 create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as
@@ -197,9 +201,9 @@ describe('invitaciones', () => {
 
   it('solo administración invita', async () => {
     const insert = `insert into invitations (email, full_name, role, group_id, token_hash, expires_at, created_by)
-      values ($1, 'Jon Agirre', 'alumno', $2, encode(digest($3, 'sha256'), 'hex'), now() + interval '7 days', $4)`
-    await expect(as(U.iker, insert, ['jon.agirre@ejemplo.com', G.a, 'x', U.iker])).rejects.toThrow(/row-level security/)
-    await as(U.admin, insert, ['jon.agirre@ejemplo.com', G.a, TOKEN, U.admin])
+      values ($1, 'Jon Agirre', 'alumno', $2, $3, now() + interval '7 days', $4)`
+    await expect(as(U.iker, insert, ['jon.agirre@ejemplo.com', G.a, sha256('x'), U.iker])).rejects.toThrow(/row-level security/)
+    await as(U.admin, insert, ['jon.agirre@ejemplo.com', G.a, sha256(TOKEN), U.admin])
   })
   it('un usuario con sesión no puede aceptar invitaciones directamente', async () => {
     await expect(as(U.ane, 'select accept_invitation($1, $2)', [TOKEN, U.ane])).rejects.toThrow(/permission denied/)
@@ -214,7 +218,7 @@ describe('invitaciones', () => {
   })
   it('una invitación caducada no sirve', async () => {
     await as(U.admin, `insert into invitations (email, full_name, role, group_id, token_hash, expires_at, created_by)
-      values ('tarde@ejemplo.com', 'Tarde', 'alumno', $1, encode(digest('caducado', 'sha256'), 'hex'), now() - interval '1 hour', $2)`, [G.a, U.admin])
+      values ('tarde@ejemplo.com', 'Tarde', 'alumno', $1, $3, now() - interval '1 hour', $2)`, [G.a, U.admin, sha256('caducado')])
     await expect(asService('select accept_invitation($1, $2)', ['caducado', U.unai])).rejects.toThrow(/invitacion_caducada/)
   })
   it('el token en claro no queda en la auditoría', async () => {
@@ -335,8 +339,8 @@ describe('familias, notas, justificaciones y avisos', () => {
   it('la invitación de familia la vincula al alumno', async () => {
     const NEW = '00000000-0000-0000-0000-0000000000f2'
     await as(U.admin, `insert into invitations (email, full_name, role, student_id, token_hash, expires_at, created_by)
-      values ('padre@ejemplo.com', 'Padre Ibarra', 'familia', $1, encode(digest('fam-token', 'sha256'), 'hex'), now() + interval '1 day', $2)`,
-      [U.unai, U.admin])
+      values ('padre@ejemplo.com', 'Padre Ibarra', 'familia', $1, $3, now() + interval '1 day', $2)`,
+      [U.unai, U.admin, sha256('fam-token')])
     await db.exec(`insert into auth.users (id) values ('${NEW}')`)
     await asService('select accept_invitation($1, $2)', ['fam-token', NEW])
     expect(await as(NEW, 'select student_id from guardians')).toEqual([{ student_id: U.unai }])

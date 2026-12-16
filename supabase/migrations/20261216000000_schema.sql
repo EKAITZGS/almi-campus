@@ -462,8 +462,9 @@ create trigger audit_profiles after update on profiles for each row execute func
 -- ───────────── Flujos con reglas propias ─────────────
 -- Aceptar invitación: un solo uso, sin caducar ni revocar, todo en una transacción.
 -- La llama el servidor con service_role tras crear el usuario de auth.
+-- search_path incluye «extensions» porque en Supabase pgcrypto (digest) se instala ahí.
 create function accept_invitation(raw_token text, new_user uuid) returns profiles
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare
   inv invitations;
   p profiles;
@@ -490,7 +491,7 @@ revoke all on function accept_invitation(text, uuid) from public, anon, authenti
 -- Vista previa para la pantalla "Activa tu cuenta" (solo servidor).
 create function invitation_preview(raw_token text)
 returns table (email text, full_name text, role app_role, group_name text, expires_at timestamptz, state text)
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, extensions as $$
   select i.email, i.full_name, i.role, g.name, i.expires_at,
          case when i.revoked_at is not null then 'revocada'
               when i.accepted_at is not null then 'usada'

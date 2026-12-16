@@ -34,7 +34,7 @@ alter table invitations add column student_id uuid references profiles (id);
 alter table invitations add constraint invitation_family_student check (role <> 'familia' or student_id is not null);
 
 create or replace function accept_invitation(raw_token text, new_user uuid) returns profiles
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare
   inv invitations;
   p profiles;
