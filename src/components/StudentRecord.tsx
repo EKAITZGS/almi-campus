@@ -11,9 +11,18 @@ async function requestJustification(formData: FormData) {
   await requireRole('alumno', 'familia')
   const back = String(formData.get('back'))
   const to = back.startsWith('/') && !back.startsWith('//') ? back : '/' // nada de redirecciones a otros sitios
-  const { error } = await (await db()).from('absence_justifications').insert({
-    attendance_id: String(formData.get('attendance_id')), student_id: String(formData.get('student_id')),
-    reason: String(formData.get('reason') ?? '').trim(),
+  const supabase = await db()
+  const student_id = String(formData.get('student_id'))
+  const file = formData.get('file')
+  let document_path: string | null = null
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 10 * 1024 * 1024) redirect(`${to}?e=El justificante pasa de 10 MB.`)
+    document_path = `${student_id}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`
+    const { error } = await supabase.storage.from('justificantes').upload(document_path, file, { contentType: file.type })
+    if (error) redirect(`${to}?e=${encodeURIComponent(dbError(error.message))}`)
+  }
+  const { error } = await supabase.from('absence_justifications').insert({
+    attendance_id: String(formData.get('attendance_id')), student_id, reason: String(formData.get('reason') ?? '').trim(), document_path,
   })
   redirect(`${to}?${error ? `e=${encodeURIComponent(dbError(error.message))}` : 'ok=Justificación enviada al profesor.'}`)
 }
@@ -62,6 +71,7 @@ export async function StudentRecord({ studentId, gs, back }: { studentId: string
                     <input type="hidden" name="student_id" value={studentId} />
                     <input type="hidden" name="back" value={back} />
                     <label className="field" style={{ flex: 1 }}>Motivo<input name="reason" required maxLength={500} placeholder="Cita médica, transporte…" /></label>
+                    <label className="field">Justificante (opcional)<input name="file" type="file" accept="image/*,application/pdf" /></label>
                     <button className="btn secondary" type="submit" style={{ alignSelf: 'end' }}>Pedir justificación</button>
                   </form>
                 ))}

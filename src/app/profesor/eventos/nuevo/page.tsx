@@ -1,3 +1,5 @@
+import { after } from 'next/server'
+import { mailPendingNotifications } from '@/lib/notifyMail'
 import { redirect } from 'next/navigation'
 import { Flash } from '@/components/Flash'
 import { requireRole } from '@/lib/auth'
@@ -34,7 +36,8 @@ async function createEvent(formData: FormData) {
       back(dbError(tErr.message))
     }
   }
-  await supabase.rpc('notify_event', { e: ev!.id }) // si el aviso falla, el evento ya está creado y visible
+  await supabase.rpc('notify_event', { e: ev!.id })
+  after(mailPendingNotifications) // si el aviso falla, el evento ya está creado y visible
   redirect('/profesor?ok=Evento creado y avisado.')
 }
 

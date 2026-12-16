@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Ubuntu } from 'next/font/google'
 import './globals.css'
+import { RegisterSW } from '@/components/RegisterSW'
 
 const ubuntu = Ubuntu({ variable: '--font-ubuntu', subsets: ['latin'], weight: ['400', '500', '700'] })
 
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="es" className={ubuntu.variable}>
-      <body>{children}</body>
+      <body>{children}<RegisterSW /></body>
     </html>
   )
 }

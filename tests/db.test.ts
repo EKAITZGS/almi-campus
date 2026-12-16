@@ -342,3 +342,28 @@ describe('familias, notas, justificaciones y avisos', () => {
     expect(await as(NEW, 'select student_id from guardians')).toEqual([{ student_id: U.unai }])
   })
 })
+
+describe('justificantes y solicitudes de convalidación', () => {
+  const upload = (uid: string, path: string) =>
+    as(uid, `insert into storage.objects (bucket_id, name, owner) values ('justificantes', $1, $2)`, [path, uid])
+  it('cada uno sube justificantes solo en su carpeta (o la de su hijo/a)', async () => {
+    await upload(U.nerea, `${U.nerea}/medico.pdf`)
+    await upload('00000000-0000-0000-0000-0000000000f1', `${U.nerea}/familia.pdf`)
+    await expect(upload(U.nerea, `${U.unai}/x.pdf`)).rejects.toThrow(/row-level security/)
+  })
+  it('el justificante lo lee su profesor, no otro', async () => {
+    await as(U.admin, `update absence_justifications set document_path = $1, reviewed_by = $2`, [`${U.nerea}/medico.pdf`, U.admin])
+    const read = (uid: string) => as(uid, `select 1 from storage.objects where bucket_id = 'justificantes' and name = $1`, [`${U.nerea}/medico.pdf`])
+    expect(await read(U.jon)).toHaveLength(1)
+    expect(await read(U.iker)).toHaveLength(0)
+    expect(await read(U.unai)).toHaveLength(0)
+  })
+  it('el alumno pide una convalidación pendiente, pero no se la aprueba', async () => {
+    const q = `insert into convalidations (student_id, subject_id, year_id, status)
+      select $1, '60000000-0000-0000-0000-000000000002', id, $2 from academic_years`
+    await expect(as(U.nerea, q, [U.nerea, 'aprobada'])).rejects.toThrow(/row-level security/)
+    await expect(as(U.nerea, q, [U.unai, 'pendiente'])).rejects.toThrow(/row-level security/)
+    await as(U.nerea, q, [U.nerea, 'pendiente'])
+    await expect(as(U.iker, q, [U.iker, 'pendiente'])).rejects.toThrow(/row-level security/)
+  })
+})

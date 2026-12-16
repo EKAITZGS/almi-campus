@@ -27,11 +27,11 @@ export async function Shell({ me, children }: { me: Profile; children: ReactNode
   const L = t(me.locale)
   const links: [string, string][] =
     me.role === 'alumno'
-      ? [['/hoy', L.hoy], ['/horario', L.horario], ['/calendario', L.calendario], ['/asignaturas', L.asignaturas]]
+      ? [['/hoy', L.hoy], ['/horario', L.horario], ['/calendario', L.calendario], ['/asignaturas', L.asignaturas], ['/convalidaciones', L.convalidaciones]]
       : me.role === 'profesor'
         ? [['/profesor', L.inicio], ['/profesor/eventos/nuevo', L.nuevoEvento], ['/calendario', L.calendario]]
         : isStaff(me.role)
-          ? [['/admin', L.inicio], ['/admin/invitaciones', L.usuarios], ['/admin/estructura', L.estructura],
+          ? [['/admin', L.inicio], ['/admin/invitaciones', L.usuarios], ['/admin/usuarios', L.cuentas], ['/admin/estructura', L.estructura],
              ['/admin/horarios', L.horarios], ['/admin/calendario', L.calCentro], ['/admin/convalidaciones', L.convalidaciones],
              ['/admin/auditoria', L.auditoria]]
           : me.role === 'familia'

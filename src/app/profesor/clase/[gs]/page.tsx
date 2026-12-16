@@ -1,3 +1,5 @@
+import { after } from 'next/server'
+import { mailPendingNotifications } from '@/lib/notifyMail'
 import { revalidatePath } from 'next/cache'
 import { notFound, redirect } from 'next/navigation'
 import { Flash } from '@/components/Flash'
@@ -81,6 +83,7 @@ async function saveGrades(formData: FormData) {
   }))
   if (rows.some((r) => !(r.grade >= 0 && r.grade <= 10))) redirect(`/profesor/clase/${gs}?n=${term}&e=Las notas van de 0 a 10.#notas`)
   const { error } = await (await db()).from('term_grades').upsert(rows, { onConflict: 'group_subject_id,student_id,term' })
+  if (published && !error) after(mailPendingNotifications)
   redirect(`/profesor/clase/${gs}?n=${term}&${error ? `e=${encodeURIComponent(dbError(error.message))}` : `ok=${published ? 'Notas publicadas.' : 'Notas guardadas sin publicar.'}`}#notas`)
 }
 
@@ -90,6 +93,7 @@ async function reviewJustification(formData: FormData) {
   const gs = String(formData.get('gs'))
   const status = formData.get('status') === 'aceptada' ? 'aceptada' : 'rechazada'
   const { error } = await (await db()).from('absence_justifications').update({ status, reviewed_by: me.id }).eq('id', String(formData.get('id')))
+  if (!error) after(mailPendingNotifications)
   redirect(`/profesor/clase/${gs}?${error ? `e=${encodeURIComponent(dbError(error.message))}` : `ok=Justificación ${status}.`}#justificaciones`)
 }
 
@@ -111,9 +115,11 @@ export default async function Clase({ params, searchParams }: PageProps<'/profes
   const term = typeof sp.n === 'string' && TERMS.some(([v]) => v === sp.n) ? sp.n : '1'
   const [{ data: grades }, { data: pending }] = await Promise.all([
     supabase.from('term_grades').select('student_id, grade, comment, published').eq('group_subject_id', gs).eq('term', term),
-    supabase.from('absence_justifications').select('id, reason, student_id, att:attendance!inner(class_date, starts_at, status, group_subject_id)')
+    supabase.from('absence_justifications').select('id, reason, student_id, document_path, att:attendance!inner(class_date, starts_at, status, group_subject_id)')
       .eq('status', 'pendiente').eq('att.group_subject_id', gs),
   ])
+  const docs = new Map(await Promise.all((pending ?? []).filter((j) => j.document_path).map(async (j) =>
+    [j.id, (await supabase.storage.from('justificantes').createSignedUrl(j.document_path!, 600)).data?.signedUrl] as const)))
   const grade = new Map((grades ?? []).map((g) => [g.student_id, g]))
   const mark = new Map((marks ?? []).map((m) => [m.student_id, m.status]))
   const students = (roster ?? []) as { student_id: string; full_name: string }[]
@@ -162,7 +168,8 @@ export default async function Clase({ params, searchParams }: PageProps<'/profes
             const a = j.att as unknown as { class_date: string; starts_at: string }
             return (
               <li key={j.id} style={{ flexWrap: 'wrap' }}>
-                <span style={{ flex: 1 }}><strong>{students.find((s) => s.student_id === j.student_id)?.full_name ?? 'Alumno'}</strong> · {fDate(a.class_date)} {a.starts_at.slice(0, 5)} · {j.reason}</span>
+                <span style={{ flex: 1 }}><strong>{students.find((s) => s.student_id === j.student_id)?.full_name ?? 'Alumno'}</strong> · {fDate(a.class_date)} {a.starts_at.slice(0, 5)} · {j.reason}
+                  {docs.get(j.id) && <> · <a href={docs.get(j.id)!} target="_blank" rel="noreferrer">Ver justificante</a></>}</span>
                 <form action={reviewJustification} className="row">
                   <input type="hidden" name="id" value={j.id} /><input type="hidden" name="gs" value={gs} />
                   <button className="btn" name="status" value="aceptada" type="submit">Aceptar</button>

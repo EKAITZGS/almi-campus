@@ -10,12 +10,12 @@ Plataforma privada del Centro de Estudios Almi (Bilbao) para alumnado, profesora
 
 | Rol | Pantallas |
 |---|---|
-| Alumnado | Hoy (clases y próximas dos semanas), Horario semanal, Calendario, Asignaturas (exámenes, tareas, apuntes, notas, faltas y petición de justificación), Entrega de tareas, Avisos |
+| Alumnado | Hoy (clases y próximas dos semanas), Horario semanal, Calendario, Asignaturas (exámenes, tareas, apuntes, notas, faltas y petición de justificación con justificante), Entrega de tareas, Solicitud de convalidación con documento, Avisos |
 | Profesorado | Inicio (clases de hoy, grupos, próximos eventos), Pasar lista, Justificaciones pendientes, Notas por evaluación (borrador o publicadas), Apuntes, Tareas y corrección, Nuevo examen / entrega / recuperación (con alumnos concretos, con aviso), Calendario, Avisos |
 | Familias | Seguimiento de cada hijo/a vinculado: notas publicadas, faltas y petición de justificación; Avisos |
-| Administración y secretaría | Resumen, Usuarios e invitaciones (también familias, ligadas a un alumno), Ciclos → grupos → asignaturas y profesorado, Horarios (Excel o foto/PDF → borrador → revisión → publicar), Calendario del centro (PDF → borrador → revisión → publicar), Convalidaciones, Auditoría |
+| Administración y secretaría | Resumen, Usuarios e invitaciones (también familias, ligadas a un alumno), Cuentas (desactivar y reactivar sin borrar datos), Ciclos → grupos → asignaturas y profesorado, Horarios (Excel o foto/PDF → borrador → revisión → publicar), Calendario del centro (PDF → borrador → revisión → publicar), Convalidaciones, Auditoría |
 
-Los avisos (examen nuevo, tarea corregida, nota publicada, justificación revisada) aparecen dentro de la plataforma, en el menú «Avisos». La web se puede instalar en el móvil o el ordenador como una app.
+Los avisos (examen nuevo, tarea corregida, nota publicada, justificación revisada) aparecen dentro de la plataforma, en el menú «Avisos», y también llegan por correo (solo el aviso y el enlace: ni notas ni motivos viajan por correo). La web se puede instalar en el móvil o el ordenador como una app; sin conexión muestra un aviso y, por privacidad, no guarda datos en el dispositivo.
 
 Interfaz en castellano y euskera (botón en el menú). El euskera está pendiente de revisar por una persona nativa del centro.
 
@@ -31,7 +31,7 @@ src/app/(auth)/        login, recuperar contraseña, activar invitación
 src/app/(alumno)/      hoy, horario, asignaturas, tareas
 src/app/profesor/      panel, clase, eventos, corrección
 src/app/admin/         administración
-tests/                 permisos (35), importación de Excel, fechas y contraseñas
+tests/                 permisos (38), importación de Excel, fechas y contraseñas
 ```
 
 ## Puesta en marcha
@@ -52,7 +52,7 @@ tests/                 permisos (35), importación de Excel, fechas y contraseñ
 ## Comprobaciones
 
 ```bash
-npm test            # 41 pruebas: permisos en Postgres real (PGlite), importación, fechas, contraseñas
+npm test            # 44 pruebas: permisos en Postgres real (PGlite), importación, fechas, contraseñas
 npm run typecheck
 npm run lint
 npm run build
@@ -65,7 +65,9 @@ Las pruebas de permisos cargan las migraciones reales y comprueban, entre otras 
 - las invitaciones solo las crea administración, sirven una vez, caducan y su token no queda en la auditoría;
 - no se publica un horario con celdas dudosas ni con un profesor en dos clases a la vez;
 - una familia solo ve a su hijo/a; las notas no se ven hasta publicarlas; solo se pide justificar una falta propia y solo el profesor de esa asignatura la acepta;
-- los avisos de una recuperación llegan solo a sus destinatarios y nadie lee avisos ajenos.
+- los avisos de una recuperación llegan solo a sus destinatarios y nadie lee avisos ajenos;
+- un justificante solo lo leen su alumno, su familia, administración y el profesor de esa asignatura;
+- el alumno pide una convalidación pendiente, pero no se la puede aprobar.
 
 ## Pendiente (necesita al centro)
 
@@ -77,4 +79,4 @@ Las pruebas de permisos cargan las migraciones reales y comprueban, entre otras 
 
 ## Pendiente (desarrollo)
 
-No está hecho todavía: avisos por correo o notificación push (ahora solo dentro de la plataforma), adjuntar justificante en la petición de justificación, subida del documento de convalidación por el alumno, desactivar usuarios desde la interfaz, funcionamiento sin conexión, pruebas de extremo a extremo en navegador.
+No está hecho todavía: notificaciones push del móvil (hacen falta claves propias del centro), consulta de datos sin conexión (descartada a propósito por privacidad) y pruebas de extremo a extremo en navegador, que necesitan el proyecto de Supabase real.

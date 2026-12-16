@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC = ['/login', '/activar', '/recuperar', '/auth', '/manifest.webmanifest']
+const PUBLIC = ['/login', '/activar', '/recuperar', '/auth', '/manifest.webmanifest', '/sw.js', '/offline.html']
 
 /** Refresca la sesión y envía al login a quien no la tenga. Los permisos reales los aplica la base de datos. */
 export async function proxy(request: NextRequest) {

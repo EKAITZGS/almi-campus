@@ -1,3 +1,5 @@
+import { after } from 'next/server'
+import { mailPendingNotifications } from '@/lib/notifyMail'
 import { notFound, redirect } from 'next/navigation'
 import { Flash } from '@/components/Flash'
 import { requireRole } from '@/lib/auth'
@@ -12,6 +14,7 @@ async function grade(formData: FormData) {
   const { error } = await (await db()).from('submissions').update({
     grade: raw === '' ? null : Number(raw), feedback: String(formData.get('feedback') ?? '').trim() || null, updated_at: new Date().toISOString(),
   }).eq('id', String(formData.get('id')))
+  if (!error) after(mailPendingNotifications)
   redirect(`/profesor/tarea/${task}?${error ? `e=${encodeURIComponent(dbError(error.message))}` : 'ok=Nota guardada.'}`)
 }
 

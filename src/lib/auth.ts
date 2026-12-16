@@ -11,7 +11,7 @@ export const getMe = cache(async (): Promise<Profile | null> => {
   const supabase = await db()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
-  const { data } = await supabase.from('profiles').select('id, full_name, email, role, locale').eq('id', user.id).single()
+  const { data } = await supabase.from('profiles').select('id, full_name, email, role, locale').eq('id', user.id).eq('active', true).single()
   return (data as Profile) ?? null
 })
 
