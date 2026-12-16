@@ -1,0 +1,13 @@
+# Configuración para `supabase start` en local. En el proyecto real, aplica lo mismo en el panel:
+# Authentication → Sign In / Providers → desactivar «Allow new users to sign up».
+project_id = "almi-campus"
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+enable_signup = false
+minimum_password_length = 10
+
+[auth.email]
+enable_signup = false
+enable_confirmations = false
