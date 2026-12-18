@@ -1,7 +1,7 @@
 import { Flash } from '@/components/Flash'
 import { requireRole } from '@/lib/auth'
 import { myClasses, publishedSlots } from '@/lib/classes'
-import { fDateTime, hm, isoWeekday, KIND } from '@/lib/format'
+import { fDateTime, fLong, greeting, hm, isoWeekday, KIND } from '@/lib/format'
 import { db } from '@/lib/supabase'
 import { redirect } from 'next/navigation'
 
@@ -25,10 +25,13 @@ export default async function PanelProfesor({ searchParams }: PageProps<'/profes
     : { data: [] }
   return (
     <>
-      <h1>Hola, {me.full_name.split(' ')[0]}</h1>
+      <div className="page-head">
+        <div><h1>{greeting()}, {me.full_name.split(' ')[0]}</h1><p className="sub">{fLong()}</p></div>
+        <a className="btn" href="/profesor/eventos/nuevo">Nuevo evento</a>
+      </div>
       <Flash ok={sp.ok} e={sp.e} />
       <section className="card">
-        <h2>Hoy</h2>
+        <h2>Clases de hoy</h2>
         {today.length ? (
           <ul className="list">
             {today.map((s) => {
